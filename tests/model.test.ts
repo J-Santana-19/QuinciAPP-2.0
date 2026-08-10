@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { dailyFinancialQuote } from "../source/src/constants";
 import {
   addDebtPayment,
   allocateToGoal,
@@ -269,5 +270,14 @@ describe("respaldo cifrado", () => {
     await expect(
       decryptBackup(JSON.stringify(encrypted), "incorrecta"),
     ).rejects.toThrow(/incorrecta|dañado/i);
+  });
+});
+
+describe("frase financiera diaria", () => {
+  it("no repite la frase durante un año completo", () => {
+    const quotes = Array.from({ length: 365 }, (_, offset) =>
+      dailyFinancialQuote(new Date(2026, 0, 1 + offset)),
+    );
+    expect(new Set(quotes).size).toBe(365);
   });
 });

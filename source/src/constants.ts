@@ -95,12 +95,27 @@ const FINANCIAL_QUOTES = [
   "La paciencia también genera rendimiento.",
 ];
 
+const DAILY_FOCUS = [
+  "Enfoque de hoy: claridad.",
+  "Enfoque de hoy: constancia.",
+  "Enfoque de hoy: intención.",
+  "Enfoque de hoy: tranquilidad.",
+  "Enfoque de hoy: progreso.",
+  "Enfoque de hoy: paciencia.",
+  "Enfoque de hoy: prioridades.",
+  "Enfoque de hoy: equilibrio.",
+  "Enfoque de hoy: futuro.",
+];
+
 export function dailyFinancialQuote(date = new Date()) {
   const dayNumber = Math.floor(
     Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000,
   );
-  return FINANCIAL_QUOTES[
-    ((dayNumber % FINANCIAL_QUOTES.length) + FINANCIAL_QUOTES.length) %
-      FINANCIAL_QUOTES.length
-  ];
+  const safeDay = Math.abs(dayNumber);
+  const quote = FINANCIAL_QUOTES[safeDay % FINANCIAL_QUOTES.length];
+  const focus =
+    DAILY_FOCUS[
+      Math.floor(safeDay / FINANCIAL_QUOTES.length) % DAILY_FOCUS.length
+    ];
+  return `${quote} ${focus}`;
 }
