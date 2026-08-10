@@ -689,15 +689,8 @@ function Overview({
 }) {
   const totals = yearTotals(year);
   const current = periodTotals(year.months[monthIndex][periodKey]);
-  const categoryMap = new Map(
-    categories.map((category) => [category.id, category]),
-  );
   const spending = Object.entries(categoryTotals(year)).sort(
     ([, a], [, b]) => b - a,
-  );
-  const maxMonth = Math.max(
-    1,
-    ...totals.byMonth.flatMap((month) => [month.income, month.expenses]),
   );
   const lastBackupDays = data.settings.lastBackupAt
     ? (Date.now() - new Date(data.settings.lastBackupAt).getTime()) / 86_400_000
@@ -819,80 +812,20 @@ function Overview({
       {hasActivity ? (
         <div className="overview-grid">
           <section className="panel chart-panel">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">Tendencia</p>
-                <h2>Panorama del año</h2>
-              </div>
-              <div className="legend">
-                <span className="income-dot" />
-                Ingresos
-                <span className="expense-dot" />
-                Gastos
-              </div>
-            </div>
-            <div
-              className="bar-chart"
-              role="img"
-              aria-label="Comparación mensual de ingresos y gastos"
-            >
-              {totals.byMonth.map((month, index) => (
-                <div
-                  className="bar-group"
-                  key={MONTHS[index]}
-                  aria-label={`${MONTHS[index]}: ingresos ${money(month.income, data.settings.currency)}, gastos ${money(month.expenses, data.settings.currency)}`}
-                >
-                  <div className="bars">
-                    <span
-                      className="bar income"
-                      style={{
-                        height: `${Math.max(2, (month.income / maxMonth) * 100)}%`,
-                      }}
-                    />
-                    <span
-                      className="bar expense"
-                      style={{
-                        height: `${Math.max(2, (month.expenses / maxMonth) * 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <small>{MONTHS[index].slice(0, 3)}</small>
-                </div>
-              ))}
-            </div>
+            <MonthlyFinanceChart
+              months={totals.byMonth}
+              currency={data.settings.currency}
+              activeMonth={monthIndex}
+            />
           </section>
           <section className="panel">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">Distribución</p>
-                <h2>Gastos por categoría</h2>
-              </div>
-            </div>
             {spending.length ? (
-              <div className="category-list">
-                {spending.slice(0, 7).map(([id, amount]) => {
-                  const category = categoryMap.get(id);
-                  const percent = totals.expenses
-                    ? (amount / totals.expenses) * 100
-                    : 0;
-                  return (
-                    <div className="category-row" key={id}>
-                      <span
-                        className="category-swatch"
-                        style={{ background: category?.color }}
-                      />
-                      <div>
-                        <strong>{category?.name ?? id}</strong>
-                        <Progress
-                          value={percent}
-                          label={`${Math.round(percent)}% de los gastos`}
-                        />
-                      </div>
-                      <span>{money(amount, data.settings.currency)}</span>
-                    </div>
-                  );
-                })}
-              </div>
+              <SpendingDonut
+                spending={spending}
+                categories={categories}
+                total={totals.expenses}
+                currency={data.settings.currency}
+              />
             ) : (
               <EmptyState
                 title="Aún no hay gastos"
@@ -980,6 +913,267 @@ function Overview({
         </button>
       </section>
     </div>
+  );
+}
+
+function MonthlyFinanceChart({
+  months,
+  currency,
+  activeMonth,
+}: {
+  months: Array<{ income: number; expenses: number }>;
+  currency: string;
+  activeMonth: number;
+}) {
+  const [range, setRange] = useState<6 | 12>(12);
+  const sixMonthStart = Math.max(0, Math.min(6, activeMonth - 5));
+  const visibleIndices =
+    range === 12
+      ? months.map((_, index) => index)
+      : Array.from({ length: 6 }, (_, index) => sixMonthStart + index);
+  const [selectedIndex, setSelectedIndex] = useState(activeMonth);
+  const safeSelectedIndex = visibleIndices.includes(selectedIndex)
+    ? selectedIndex
+    : visibleIndices[visibleIndices.length - 1];
+  const selected = months[safeSelectedIndex];
+  const maxValue = Math.max(
+    1,
+    ...visibleIndices.flatMap((index) => [
+      months[index].income,
+      months[index].expenses,
+    ]),
+  );
+  const visibleTotals = visibleIndices.reduce(
+    (result, index) => ({
+      income: result.income + months[index].income,
+      expenses: result.expenses + months[index].expenses,
+    }),
+    { income: 0, expenses: 0 },
+  );
+  const net = selected.income - selected.expenses;
+  return (
+    <>
+      <div className="section-heading chart-heading">
+        <div>
+          <p className="eyebrow">Tendencia</p>
+          <h2>Ingresos frente a gastos</h2>
+          <p>
+            {range === 12
+              ? "Panorama completo del año"
+              : "Detalle de los últimos seis meses"}
+          </p>
+        </div>
+        <div
+          className="chart-range"
+          role="group"
+          aria-label="Rango de la gráfica"
+        >
+          <button
+            type="button"
+            className={range === 6 ? "active" : ""}
+            aria-pressed={range === 6}
+            onClick={() => setRange(6)}
+          >
+            6 meses
+          </button>
+          <button
+            type="button"
+            className={range === 12 ? "active" : ""}
+            aria-pressed={range === 12}
+            onClick={() => setRange(12)}
+          >
+            Año
+          </button>
+        </div>
+      </div>
+      <div className="chart-summary">
+        <span>
+          <i className="income-dot" />
+          <small>Ingresos del rango</small>
+          <strong>{money(visibleTotals.income, currency)}</strong>
+        </span>
+        <span>
+          <i className="expense-dot" />
+          <small>Gastos del rango</small>
+          <strong>{money(visibleTotals.expenses, currency)}</strong>
+        </span>
+        <span
+          className={
+            visibleTotals.income - visibleTotals.expenses < 0
+              ? "negative"
+              : "positive"
+          }
+        >
+          <small>Balance</small>
+          <strong>
+            {money(visibleTotals.income - visibleTotals.expenses, currency)}
+          </strong>
+        </span>
+      </div>
+      <div
+        className="finance-chart"
+        role="group"
+        aria-label="Comparación mensual interactiva de ingresos y gastos"
+      >
+        <div className="chart-scale" aria-hidden="true">
+          <span>{money(maxValue, currency)}</span>
+          <span>{money(maxValue / 2, currency)}</span>
+          <span>{money(0, currency)}</span>
+        </div>
+        <div className="chart-grid" aria-hidden="true" />
+        <div className={`chart-columns columns-${range}`}>
+          {visibleIndices.map((index) => {
+            const month = months[index];
+            return (
+              <button
+                type="button"
+                key={MONTHS[index]}
+                className={`chart-column ${safeSelectedIndex === index ? "selected" : ""} ${activeMonth === index ? "current" : ""}`}
+                aria-pressed={safeSelectedIndex === index}
+                aria-label={`${MONTHS[index]}: ingresos ${money(month.income, currency)}, gastos ${money(month.expenses, currency)}, balance ${money(month.income - month.expenses, currency)}`}
+                onClick={() => setSelectedIndex(index)}
+                onFocus={() => setSelectedIndex(index)}
+                onMouseEnter={() => setSelectedIndex(index)}
+              >
+                <span className="chart-bars">
+                  <i
+                    className="chart-bar income"
+                    style={{
+                      height: `${Math.max(month.income > 0 ? 4 : 1, (month.income / maxValue) * 100)}%`,
+                    }}
+                  />
+                  <i
+                    className="chart-bar expense"
+                    style={{
+                      height: `${Math.max(month.expenses > 0 ? 4 : 1, (month.expenses / maxValue) * 100)}%`,
+                    }}
+                  />
+                </span>
+                <small>{MONTHS[index].slice(0, 3)}</small>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="chart-detail" aria-live="polite">
+        <span>
+          <small>{MONTHS[safeSelectedIndex]}</small>
+          <strong>
+            {net >= 0 ? "Balance favorable" : "Gastos por encima del ingreso"}
+          </strong>
+        </span>
+        <span>
+          <small>Ingresos</small>
+          <b className="positive-text">{money(selected.income, currency)}</b>
+        </span>
+        <span>
+          <small>Gastos</small>
+          <b className="negative-text">{money(selected.expenses, currency)}</b>
+        </span>
+        <span>
+          <small>Balance</small>
+          <b className={net < 0 ? "negative-text" : "positive-text"}>
+            {money(net, currency)}
+          </b>
+        </span>
+      </div>
+    </>
+  );
+}
+
+function SpendingDonut({
+  spending,
+  categories,
+  total,
+  currency,
+}: {
+  spending: Array<[string, number]>;
+  categories: Category[];
+  total: number;
+  currency: string;
+}) {
+  const categoryMap = new Map(
+    categories.map((category) => [category.id, category]),
+  );
+  const items = spending.slice(0, 5).map(([id, amount]) => ({
+    id,
+    name: categoryMap.get(id)?.name ?? id,
+    amount,
+    color: categoryMap.get(id)?.color ?? "#667085",
+  }));
+  const remaining = spending
+    .slice(5)
+    .reduce((sum, [, amount]) => sum + amount, 0);
+  if (remaining > 0)
+    items.push({
+      id: "remaining",
+      name: "Otras categorías",
+      amount: remaining,
+      color: "#98a2b3",
+    });
+  const [selectedId, setSelectedId] = useState(items[0]?.id ?? "");
+  const selected = items.find((item) => item.id === selectedId) ?? items[0];
+  let cursor = 0;
+  const segments = items
+    .map((item) => {
+      const start = cursor;
+      cursor += total > 0 ? (item.amount / total) * 100 : 0;
+      return `${item.color} ${start}% ${cursor}%`;
+    })
+    .join(", ");
+  return (
+    <>
+      <div className="section-heading donut-heading">
+        <div>
+          <p className="eyebrow">Distribución</p>
+          <h2>¿En qué se va tu dinero?</h2>
+          <p>Selecciona una categoría para ver el detalle.</p>
+        </div>
+      </div>
+      <div className="donut-layout">
+        <div
+          className="spending-donut"
+          role="img"
+          aria-label={`Distribución de ${money(total, currency)} en gastos`}
+          style={{ background: `conic-gradient(${segments})` }}
+        >
+          <span>
+            <small>{selected?.name}</small>
+            <strong>{money(selected?.amount ?? 0, currency)}</strong>
+            <b>
+              {total > 0
+                ? Math.round(((selected?.amount ?? 0) / total) * 100)
+                : 0}
+              %
+            </b>
+          </span>
+        </div>
+        <div className="donut-legend">
+          {items.map((item) => {
+            const percent = total > 0 ? (item.amount / total) * 100 : 0;
+            return (
+              <button
+                type="button"
+                key={item.id}
+                className={selected?.id === item.id ? "active" : ""}
+                aria-pressed={selected?.id === item.id}
+                onClick={() => setSelectedId(item.id)}
+                onFocus={() => setSelectedId(item.id)}
+                onMouseEnter={() => setSelectedId(item.id)}
+              >
+                <i style={{ background: item.color }} />
+                <span>
+                  <strong>{item.name}</strong>
+                  <small>
+                    {Math.round(percent)}% · {money(item.amount, currency)}
+                  </small>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </>
   );
 }
 
